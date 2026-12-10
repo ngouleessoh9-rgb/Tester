@@ -21,7 +21,6 @@ RUN if [ -f package-lock.json ]; then npm ci --omit=dev; else npm install --omit
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/app ./app
 COPY --from=builder /app/test_configs ./test_configs
-COPY --from=builder /app/public ./public
 COPY --from=builder /app/metadata.json ./metadata.json
 COPY --from=builder /app/.env.example ./.env.example
 COPY --from=builder /app/firebase-applet-config.json* ./
