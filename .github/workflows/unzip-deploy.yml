@@ -1,0 +1,57 @@
+name: Extract ZIP and prepare Railway deployment
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '*.zip'
+      - '**/*.zip'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Find project ZIP
+        id: zip
+        run: |
+          ZIP_FILE=$(find . -type f -name "*.zip" \
+            -not -path "./.git/*" | head -n 1)
+
+          if [ -z "$ZIP_FILE" ]; then
+            echo "Aucun fichier ZIP trouvé."
+            exit 1
+          fi
+
+          echo "file=$ZIP_FILE" >> "$GITHUB_OUTPUT"
+
+      - name: Extract project files
+        run: |
+          mkdir -p extracted
+          unzip -o "${{ steps.zip.outputs.file }}" -d extracted
+          cp -a extracted/. .
+          rm -rf extracted
+          rm -f "${{ steps.zip.outputs.file }}"
+
+      - name: Verify deployment files
+        run: |
+          test -f Dockerfile
+          test -f package.json
+          test -f railway.json
+
+      - name: Commit extracted files
+        uses: stefanzweifel/git-auto-commit-action@v5
+        with:
+          branch: main
+          commit_message: "Extract project ZIP for Railway deployment"
+          file_pattern: '*'
