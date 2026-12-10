@@ -1,0 +1,6 @@
+{
+  "name": "Danael Automation Suite",
+  "description": "Playwright + FastAPI automation dashboard for danael.fun with multi-session profiles, server latency benchmarking, and credential export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

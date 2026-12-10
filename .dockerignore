@@ -1,0 +1,14 @@
+node_modules
+dist
+data
+logs
+.git
+.aistudio
+.env
+.runtime_key
+*.zip
+*.log
+*.pyc
+__pycache__
+public/assets
+app/__pycache__

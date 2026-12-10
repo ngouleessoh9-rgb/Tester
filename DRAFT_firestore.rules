@@ -1,0 +1,218 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Global Hardened Primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isBootstrappedAdmin() {
+      return isSignedIn() && request.auth.token.email == 'fleuriengouleone@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+
+    function isValidHostname(h) {
+      return h is string && h.size() >= 1 && h.size() <= 253 && h.matches('^[a-zA-Z0-9.-]+$');
+    }
+
+    function isOptionalStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    // 3. Entity Validation Blueprints
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 256
+        && data.createdAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 256
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDanaelAccount(data) {
+      return data.keys().hasAll([
+          'ownerId', 'localId', 'username', 'full_username', 'password',
+          'server_address', 'source', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'localId', 'username', 'full_username', 'password',
+          'uuid', 'server_key', 'server_name', 'server_city', 'server_address',
+          'port', 'protocol', 'ssh_payload', 'vmess_ws_uri', 'vmess_wss_uri',
+          'vless_ws_uri', 'vless_wss_uri', 'expires_at', 'public_ip_used',
+          'source', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.localId is int
+        && data.username is string && data.username.size() >= 1 && data.username.size() <= 64
+        && data.full_username is string && data.full_username.size() >= 1 && data.full_username.size() <= 128
+        && data.password is string && data.password.size() >= 1 && data.password.size() <= 128
+        && data.server_address is string && data.server_address.size() >= 1 && data.server_address.size() <= 253
+        && data.source in ['web', 'telegram']
+        && isOptionalStr(data, 'uuid', 64)
+        && isOptionalStr(data, 'server_key', 32)
+        && isOptionalStr(data, 'server_name', 64)
+        && isOptionalStr(data, 'server_city', 64)
+        && isOptionalStr(data, 'port', 32)
+        && isOptionalStr(data, 'protocol', 64)
+        && isOptionalStr(data, 'ssh_payload', 1024)
+        && isOptionalStr(data, 'vmess_ws_uri', 1024)
+        && isOptionalStr(data, 'vmess_wss_uri', 1024)
+        && isOptionalStr(data, 'vless_ws_uri', 1024)
+        && isOptionalStr(data, 'vless_wss_uri', 1024)
+        && isOptionalStr(data, 'expires_at', 64)
+        && isOptionalStr(data, 'public_ip_used', 64)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidYoungBoyProfile(data) {
+      return data.keys().hasAll([
+          'ownerId', 'localId', 'label', 'app', 'sshhost', 'port',
+          'sshuser', 'front', 'distribution', 'backend', 'status',
+          'expiresAtMs', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'localId', 'label', 'app', 'sshhost', 'port',
+          'sshuser', 'front', 'distribution', 'backend', 'status',
+          'expiresAtMs', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.localId is string && data.localId.size() >= 1 && data.localId.size() <= 64
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 80
+        && data.app in ['npvs', 'dark']
+        && isValidHostname(data.sshhost)
+        && data.port is int && data.port >= 1 && data.port <= 65535
+        && data.sshuser is string && data.sshuser.size() >= 1 && data.sshuser.size() <= 128
+        && isValidHostname(data.front)
+        && isValidHostname(data.distribution)
+        && isValidHostname(data.backend)
+        && data.status in ['active', 'expired']
+        && data.expiresAtMs is int
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Collection Rules
+    match /admins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (request.auth.uid == adminId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == adminId
+        && incoming().createdAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(adminId)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    match /users/{userId}/private/{docId} {
+      allow get: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+      allow list: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow create: if isOwner(userId)
+        && isValidId(userId)
+        && isValidId(docId)
+        && isValidUserPrivateProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if (isOwner(userId) || isAdmin())
+        && isValidId(userId)
+        && isValidId(docId)
+        && isValidUserPrivateProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isAdmin() || incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']));
+      allow delete: if isValidId(userId) && isValidId(docId) && (isOwner(userId) || isAdmin());
+    }
+
+    match /danael_accounts/{accountId} {
+      allow get: if isSignedIn() && isValidId(accountId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(accountId)
+        && isValidDanaelAccount(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(accountId)
+        && isValidDanaelAccount(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'expires_at', 'ssh_payload', 'vmess_ws_uri', 'vmess_wss_uri',
+            'vless_ws_uri', 'vless_wss_uri', 'updatedAt'
+          ]))
+        );
+      allow delete: if isSignedIn() && isValidId(accountId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    match /youngboy_profiles/{profileId} {
+      allow get: if isSignedIn() && isValidId(profileId) && (existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn()
+        && isValidId(profileId)
+        && isValidYoungBoyProfile(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().status == 'active'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(profileId)
+        && isValidYoungBoyProfile(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().status != 'expired' || isAdmin())
+        && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'label', 'status', 'updatedAt'
+          ]))
+        );
+      allow delete: if isSignedIn() && isValidId(profileId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}
